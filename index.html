@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Моё дерево</title>
+<meta name="claude:search" content="Игра, в которой из семечка выращивают дерево: его поливают и удобряют, а рост идёт в реальном времени. Симулятор садовника с рисунком растения, шкалами воды и удобрения.">
+<link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#dcefF5;--card:#ffffff;--ink:#1f3a2e;--soil:#7a5138;--water:#2f86c9;--food:#b9791b;--track:#d5e2dc;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#14252e;--card:#1d332b;--ink:#e3f2e7;--track:#35493f}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#14252e;--card:#1d332b;--ink:#e3f2e7;--track:#35493f}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Comfortaa,system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:16px;text-align:center}
+h1{margin:0;font-size:1.6rem}
+p{margin:6px 0;min-height:1.4em}
+svg{width:100%;max-height:48vh}
+.row{display:grid;grid-template-columns:90px 1fr 44px;gap:8px;align-items:center;margin:8px 0;text-align:left;font-size:.85rem}
+.bar{height:12px;border-radius:6px;background:var(--track);overflow:hidden}
+.bar i{display:block;height:100%;width:0}
+.btns{display:flex;gap:10px;margin:14px 0}
+button{flex:1;font:700 1rem Comfortaa,system-ui,sans-serif;padding:14px 8px;border:0;border-radius:14px;color:#fff;cursor:pointer;background:var(--water)}
+button:disabled{opacity:.45;cursor:default}
+#feed{background:var(--food)}
+.tabs button,.seed{background:var(--card);color:var(--ink)}
+.tabs button[aria-pressed="true"]{background:#3f7d4c;color:#fff}
+.seed{display:flex;align-items:center;gap:12px;width:100%;margin:10px 0;text-align:left;font-size:.95rem}
+.seed svg{width:52px;height:52px;flex:none}.seed small{display:block;font-weight:500;margin-top:4px}
+#snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:5}
+#snow i{position:absolute;top:-12px;border-radius:50%;background:#fff;box-shadow:0 0 4px #7fb2d6;animation:snow linear infinite}
+@keyframes snow{50%{margin-left:24px}100%{transform:translateY(105vh)}}
+.hoe{transform-origin:270px 152px;animation:hoe .65s ease-in-out 4 both}
+@keyframes hoe{0%,100%{transform:rotate(45deg)}55%,68%{transform:rotate(0)}}
+.clod{opacity:0;animation:clod .65s ease-out 4}
+@keyframes clod{0%{opacity:1;transform:none}60%{opacity:1;transform:translate(var(--x),var(--y))}100%{opacity:0;transform:translate(var(--x),8px)}}
+.sway{transform-origin:150px 258px;animation:sway 5s ease-in-out infinite alternate}
+@keyframes sway{from{transform:rotate(-.6deg)}to{transform:rotate(.6deg)}}
+.ny{font-size:1.3rem;letter-spacing:4px}
+#reset{background:none;color:var(--ink);font-size:.8rem;text-decoration:underline}
+button:focus-visible{outline:3px solid var(--ink)}
+.tool{animation:tool 2.2s ease both;transform-box:fill-box;transform-origin:center}
+@keyframes tool{0%{opacity:0;transform:translateY(-20px) rotate(0)}18%,82%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-20px)}}
+.fall{opacity:0;animation:fall .8s ease-in 2 both}
+@keyframes fall{0%{opacity:0;transform:none}15%,85%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y))}}
+</style>
+</head>
+<body>
+<main>
+<div class="ny">🎄✨ С Новым годом! ✨🎄</div>
+<div class="btns tabs"><button id="tg" aria-pressed="true">Сад</button><button id="ts" aria-pressed="false">Семечки</button></div>
+<div id="garden">
+<h1 id="name"></h1>
+<p id="msg" aria-live="polite"></p>
+<svg id="art" viewBox="0 0 300 300" role="img" aria-label="Ваше растение"><g id="bg"></g><g id="lamp"></g><g id="plant"></g><g id="soil"></g><g id="fx"></g></svg>
+<div class="row">Вода<div class="bar"><i id="wb" style="background:var(--water)"></i></div><span id="wt"></span></div>
+<div class="row">Удобрение<div class="bar"><i id="fb" style="background:var(--food)"></i></div><span id="ft"></span></div>
+<div class="row">Свет<div class="bar"><i id="lb" style="background:#e5b100"></i></div><span id="lt"></span></div>
+<div class="row">Рыхлость<div class="bar"><i id="rb" style="background:#8a5a3b"></i></div><span id="rt"></span></div>
+<div class="row">До этапа<div class="bar"><i id="gb" style="background:#3f9b57"></i></div><span id="gt"></span></div>
+<div class="btns"><button id="water">Полить</button><button id="feed">Удобрить</button></div>
+<div class="btns"><button id="light" style="background:#a87b00"></button><button id="rake" style="background:#7a5138"></button></div>
+<button id="reset">Посадить заново</button>
+</div>
+<div id="seeds" hidden></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),KEY='tree-v1';
+const stages=[['Семечко',0],['Семя проклюнулось',20],['Росток',45],['Стебелёк',90],['Кустик',150],['Саженец',220],['Молодое деревце',320],['Дерево',450],['Густая крона',600],['Расцвет',750],['Урожай',950]];
+// имя, форма, лист, цвет листьев, цветы, плод, цвет плода, кора, семя, цвет семени, подпись урожая, [длина,развилка,толщина]
+const S={
+cherry:['Вишня','t','o','#4a8f38','#f7b2ca','berry','#b3122f','#6b452c','pit','#c99b66','с вишнями'],
+apple:['Яблоня','t','o','#4d8a34','#fffaf0','ball','#c81e2c','#71503a','drop','#5b3015','с яблоками'],
+pear:['Груша','t','o','#5c9440','#ffffff','pear','#c9c43a','#6a5040','drop','#3d2414','с грушами',[1,.8,1]],
+peach:['Персик','t','l','#5f9a3c','#f58fb4','ball','#f6975a','#7a4a38','pit','#8d4f30','с персиками'],
+plum:['Слива','t','o','#47783a','#f4ecff','pear','#5b3a86','#55382e','pit','#9a7048','со сливами'],
+orange:['Апельсин','t','o','#2f7a32','#fffdf2','ball','#f58a12','#7b6048','drop','#e8d9a8','с апельсинами',[.9,1,1]],
+lemon:['Лимон','t','o','#3d8735','#fdf4ff','pear','#f4d62c','#7b6a50','drop','#f0e6b8','с лимонами',[.9,1.1,.9]],
+oak:['Дуб','t','q','#3f7230','','acorn','#a8762f','#5a4332','acorn','#a8762f','с желудями',[1,1.2,1.35]],
+maple:['Клён','t','m','#4d9138','','wing','#d9a441','#67503e','wing','#d4b06a','красный'],
+birch:['Берёза','t','o','#74ae3e','','cat','#b98d3c','#e9e6dc','wing','#c9a45c','с серёжками',[1.1,.6,.8]],
+willow:['Ива','w','l','#8cb545','','cat','#d9d36a','#736047','wing','#b7a678','плакучая',[1,1,1.1]],
+linden:['Липа','t','h','#5a9b3a','#f3e27a','berry','#a9a45a','#5e4a3a','ball','#97854f','с орешками'],
+rowan:['Рябина','t','l','#4f8a36','#fffbe8','bunch','#e2451c','#7a6a60','pit','#c2622e','с гроздьями'],
+chestnut:['Каштан','t','l','#3e7c2e','#fff3dc','nut','#7a3415','#5c4232','nut','#7a3415','с каштанами',[1,1,1.3]],
+magnolia:['Магнолия','t','o','#356b3a','#f3c4e4','ball','#c2475c','#8a7a6c','drop','#c0392b','с плодами',[.95,1.1,1]],
+jacaranda:['Жакаранда','t','n','#6fa055','#9b7be0','ball','#8a5a32','#76604e','wing','#b59a72','с коробочками',[1,1.35,1]],
+ginkgo:['Гинкго','t','f','#7cae42','','ball','#e8b93c','#77685a','pit','#ece3c4','золотой',[1.15,.65,1]],
+acacia:['Акация','t','n','#6d8f3a','#ffdf3d','pod','#8c5a2b','#6e5038','bean','#4a2c17','со стручками',[.95,1.9,1]],
+baobab:['Баобаб','t','o','#5f8c3a','#fdf6e0','pear','#8d7a3e','#a07c68','nut','#4b3426','с плодами',[.75,1.3,2.6]],
+pine:['Сосна','c','n','#2e6340','','cone','#8a5a32','#8a4f2d','wing','#e6d2a8','с шишками',[1,1,1]],
+spruce:['Ель','c','n','#1f5138','','toy','#d8343f','#4f3424','wing','#c9ab7a','новогодняя',[1,1.1,1]],
+cypress:['Кипарис','y','n','#2c5c3b','','ball','#8d7b5a','#5a4636','bean','#7a5a38','с шишечками'],
+palm:['Кокосовая пальма','p','l','#3f9440','','nut','#7a4d28','#9a7750','nut','#6b4423','с кокосами'],
+date:['Финиковая пальма','p','l','#6c9448','','bunch','#c57a1c','#8b6a48','bean','#8a5420','с финиками'],
+apricot:['Абрикос','t','h','#5c9838','#ffe3ea','ball','#f7a32b','#66483a','pit','#b7834e','с абрикосами',[1,1.1,1]],
+quince:['Айва','t','o','#628f3a','#ffd9e4','pear','#e8c82a','#6d5444','drop','#6a3b1c','с айвой'],
+pomegranate:['Гранат','t','l','#44823a','#f0532c','ball','#b3203a','#8a6a52','drop','#c2274a','с гранатами',[.9,1.2,1]],
+mandarin:['Мандарин','t','o','#2c6e30','#ffffff','ball','#ff7a12','#745a44','drop','#e6d4a0','с мандаринами',[.85,1.15,1]],
+olive:['Олива','t','l','#8a9c74','#f6f2d2','berry','#3f4a2a','#857766','pit','#a98d66','с оливками',[.85,1.25,1.5]],
+fig:['Инжир','t','m','#4c8436','','pear','#6e3a6a','#9a938a','ball','#b99350','с инжиром',[.85,1.3,1.1]],
+walnut:['Грецкий орех','t','o','#55893a','','ball','#7d9440','#8d857a','nut','#a97b45','с орехами',[1,1.2,1.3]],
+mulberry:['Шелковица','t','h','#4f9136','','bunch','#3b1740','#6c503c','ball','#3b1740','с ягодами'],
+hawthorn:['Боярышник','t','q','#487e34','#ffffff','berry','#c8261e','#6b5a50','pit','#c9a066','с ягодами',[.9,1.2,1]],
+buckthorn:['Облепиха','t','l','#8aa080','','bunch','#f59a0c','#75604c','drop','#4a2c14','с облепихой',[.9,1,1]],
+lilac:['Сирень','t','h','#4e8c40','#b58ad8','cat','#8a6a3a','#7a6656','wing','#a68352','с семенами',[.8,1.1,.9]],
+birdcherry:['Черёмуха','t','o','#4b8438','#fffef6','bunch','#24142a','#4e403a','pit','#7a5a3a','с ягодами'],
+aspen:['Осина','t','h','#79a84a','','cat','#c9c29a','#9ba58c','wing','#d8cfae','с серёжками',[1.2,.7,.75]],
+alder:['Ольха','t','o','#3f7436','','cone','#5a3c24','#5c5248','wing','#8a6238','с шишечками',[1.1,.85,.9]],
+larch:['Лиственница','c','n','#6f9a3a','','cone','#9a5a36','#7a4a32','wing','#d9c092','с шишками'],
+fir:['Пихта','c','n','#1d4a44','','cone','#5b4a78','#6a6660','wing','#bfa57c','с шишками'],
+redwood:['Секвойя','c','n','#35623a','','cone','#7a4a2a','#9a4a2a','wing','#c28a54','с шишками'],
+poplar:['Тополь','y','n','#5f9440','','ball','#e8e4d0','#8a8478','wing','#d6cfc0','с пухом'],
+juniper:['Можжевельник','y','n','#47705c','','ball','#33476e','#6a4c3c','ball','#33476e','с шишкоягодами'],
+royal:['Королевская пальма','p','l','#2f8a48','','bunch','#a8301c','#b0a898','nut','#8a5a30','с плодами']};
+const fresh=k=>({k:S[k]?k:'cherry',g:0,w:0,f:0,t:Date.now()});
+let s=fresh(),shown=-1,sure=false;
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&isFinite(v.g+v.w+v.f+v.t))s=v}catch(e){}
+if(!S[s.k])s.k='cherry';
+let seed=1;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const circ=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const oval=(x,y,rx,ry,c,a=0)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${c}" transform="rotate(${a} ${x} ${y})"/>`;
+const line=(d,w,c)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+const shape=(d,c)=>`<path d="${d}" fill="${c}"/>`;
+const tint=(c,p)=>'#'+[1,3,5].map(i=>{const v=parseInt(c.slice(i,i+2),16);return Math.round(p>0?v+(255-v)*p:v*(1+p)).toString(16).padStart(2,'0')}).join('');
+const LEAF={o:'M0 0C6 -11 20 -11 30 0C20 10 7 11 0 0Z',l:'M0 0Q14 -7 34 0Q14 7 0 0Z',m:'M0 0L9 -3L7 -13L14 -8L18 -15L20 -6L32 0L20 6L18 15L14 8L7 13L9 3Z',q:'M0 0Q6 -9 10 -4Q16 -15 19 -6Q29 -11 28 0Q29 11 19 6Q16 15 10 4Q6 9 0 0Z',h:'M2 0C4 -18 22 -12 32 0C22 12 4 18 2 0Z',n:'M0 0L24 -5L25 -3L4 0L28 0L28 2L4 1L24 6L22 8Z',f:'M0 0L22 -14Q30 -8 25 -1L32 2Q30 10 22 14Z'};
+function leaf(x,y,a,k,c,t){
+  return `<g transform="translate(${x|0} ${y|0}) rotate(${a|0}) scale(${k.toFixed(2)})">`+shape(LEAF[t],c)+(t=='n'?'':shape('M1 0Q14 9 28 0Q14 2 1 0Z','#062006" opacity=".22')+line('M-4 0Q14 -2 27 0M9 -1l6 -5M9 0l6 5M17 -1l5 -4M17 0l5 4',.6,tint(c,.45)))+'</g>';
+}
+function flower(x,y,k,c){
+  let f=`<g transform="translate(${x} ${y}) rotate(${rnd()*72}) scale(${k})">`;
+  for(let n=0;n<5;n++)f+=`<path d="M0 0C-5 -3 -5 -10 -1.5 -9L0 -7.5L1.5 -9C5 -10 5 -3 0 0Z" fill="${c}" transform="rotate(${n*72})"/>`;
+  return f+circ(0,0,2,tint(c,-.35))+circ(0,0,.9,'#ffd45c')+'</g>';
+}
+function fruit(x,y,type,c){
+  const hl=(dx,dy,r)=>circ(x+dx,y+dy,r,tint(c,.55)),stem=line(`M${x} ${y-9}q1 3 0 6`,1.3,'#4d5a22');
+  if(type=='berry')return line(`M${x} ${y-10}l-4 10M${x} ${y-10}l5 12`,1,'#4d6b25')+circ(x-4,y,4.5,c)+circ(x+5,y+2,4.5,c)+hl(-5.5,-1.5,1.3)+hl(3.5,.5,1.3);
+  if(type=='pear')return stem+circ(x,y+3,6.5,c)+circ(x,y-2,4,c)+hl(-2,1,2);
+  if(type=='acorn')return oval(x,y+3,4.5,7,c)+shape(`M${x-6} ${y}q6 -9 12 0z`,'#6b4a26')+hl(-1.5,3,1.2);
+  if(type=='wing')return [-1,1].map(d=>shape(`M${x} ${y-4}q${d*14} 0 ${d*9} 12q${-d*9} -2 ${-d*9} -12z`,c)).join('');
+  if(type=='cat')return oval(x,y+5,2.5,10,c)+[0,4,8,12].map(d=>circ(x,y+d,1,tint(c,.4))).join('');
+  if(type=='bunch')return [[-5,0],[0,1],[5,0],[-3,5],[3,5],[0,9]].map(([a,b])=>circ(x+a,y+b,3.2,c)+circ(x+a-1,y+b-1,.8,'#ffd9a0')).join('');
+  if(type=='pod')return line(`M${x} ${y-4}q7 9 2 20`,4.5,c)+line(`M${x+1} ${y}q4 6 2 13`,1,tint(c,.4));
+  if(type=='cone')return oval(x,y+4,5,9,c)+line(`M${x-4} ${y}l4 3l4 -3M${x-5} ${y+5}l5 3l5 -3`,1,tint(c,-.4));
+  return stem+circ(x,y,7,c)+circ(x,y,7,'url(#gloss)')+hl(-2.5,-2.5,1.6);
+}
+const greensOf=c=>[tint(c,-.3),tint(c,-.14),c,tint(c,.14),tint(c,.3)];
+let pal,tips,sp;
+function wood(x,y,x2,y2,w,w2){
+  const L=Math.hypot(x2-x,y2-y)||1,nx=-(y2-y)/L,ny=(x2-x)/L,b=(rnd()-.5)*L*.14,mx=(x+x2)/2+nx*b,my=(y+y2)/2+ny*b,m=(w+w2)/2;
+  const strip=(o,wd,c)=>line(`M${x+nx*w*o} ${y+ny*w*o}Q${mx+nx*m*o} ${my+ny*m*o} ${x2+nx*w2*o} ${y2+ny*w2*o}`,wd,c);
+  let p=shape(`M${x+nx*w/2} ${y+ny*w/2}Q${mx+nx*m/2} ${my+ny*m/2} ${x2+nx*w2/2} ${y2+ny*w2/2}L${x2-nx*w2/2} ${y2-ny*w2/2}Q${mx-nx*m/2} ${my-ny*m/2} ${x-nx*w/2} ${y-ny*w/2}Z`,sp.bark)+circ(x2,y2,w2/2,sp.bark)+strip(.3,w2*.3,tint(sp.bark,-.35))+strip(-.28,w2*.22,tint(sp.bark,.28));
+  if(w>5){for(let n=0;n<w*1.3;n++){const t=rnd(),o=rnd()-.5,cx=x+(x2-x)*t+nx*(m*o+b*2*t*(1-t)),cy=y+(y2-y)*t+ny*(m*o+b*2*t*(1-t));p+=line(`M${cx} ${cy}l${(x2-x)/L*5} ${(y2-y)/L*5}`,.8,tint(sp.bark,n%3?-.5:.35))}}
+  if(sp.k=='birch')for(let t=.2;t<1;t+=.2){const cx=x+(x2-x)*t,cy=y+(y2-y)*t;p+=line(`M${cx-nx*w*.4} ${cy-ny*w*.4}l${nx*w*.45} ${ny*w*.45}`,1.5,'#2f2b26')}
+  return p;
+}
+function broad(levels,len,width,per,size){
+  let w='',back='',front=['','',''];const [fl,sprd,th]=sp.p;tips=[];
+  (function br(x,y,a,l,wd,d){
+    const x2=x+Math.cos(a)*l,y2=y+Math.sin(a)*l,w2=wd*.66;
+    w+=wood(x,y,x2,y2,wd,w2);
+    if(d<=1){tips.push([x2,y2]);for(let n=0;n<per*2;n++){
+      const lx=x2+(rnd()-.5)*l*1.5,ly=y2+(rnd()-.5)*l*1.3,light=(150-lx)*.006+(130-ly)*.012+rnd()*1.6,c=pal[Math.max(0,Math.min(4,Math.round(light+1.4)))];
+      if(n%5<2)back+=leaf(lx,ly,rnd()*360,size*(.8+rnd()*.5),tint(c,-.35),sp.leaf);
+      else front[n%3]+=leaf(lx,ly,60+rnd()*240-(lx>150?180:0),size*(.6+rnd()*.55),c,sp.leaf)}}
+    if(d>0)[-.6,.05,.65].forEach(o=>br(x2,y2,Math.max(-3,Math.min(-.15,a+o*sprd+(rnd()-.5)*.45)),l*(.7+rnd()*.16),w2*.85,d-1));
+  })(150,258,-Math.PI/2,len*fl,width*th,levels);
+  const roots=[-2,-1,1,2].map(d=>line(`M150 ${256}q${d*width*th*.3} -1 ${d*width*th*.6} 6`,width*th*.22,sp.bark)).join('');
+  return back+roots+w+front.map((f,n)=>`<g class="sway" style="animation-delay:-${n*1.3}s">${f}</g>`).join('');
+}
+function crown(i,levels,len,width,per,size){
+  let p=broad(levels,len,width,sp.fl&&i==9?1:per,size);
+  if(sp.form=='w')tips.forEach(([x,y],n)=>{if(n%2)return;const e=Math.min(250,y+35+rnd()*55),b=x+(x-150)*.15;p+=line(`M${x} ${y}Q${b+6} ${y-5} ${b} ${e}`,1,pal[1]);for(let q=y+6;q<e;q+=8)p+=leaf(b,q,q%16<8?60:120,.32,pal[rnd()*5|0],'l')});
+  return p;
+}
+function conifer(i,k){
+  const n=Math.round(3+4*k),h=195*k,pine=sp.k=='pine';let p=line(`M150 258V${258-h}`,13*k,sp.bark),deco='';
+  for(let t=0;t<n;t++){
+    const y=258-(pine?55:18)*k-t*h*(pine?.62:.8)/n,w=(92-t*62/n)*k,top=y-h*1.8/n;
+    let d=`M150 ${top}Q${150+w*.4} ${y-12*k} ${150+w} ${y}`;
+    for(let j=1;j<=10;j++)d+=`L${150+w-j*w/5+w/10} ${y-8*k}L${150+w-j*w/5} ${y+(j%2?5:0)}`;
+    p+=shape(d+`Q${150-w*.4} ${y-12*k} 150 ${top}Z`,pal[t%3]);
+    for(let j=0;j<40*k;j++){const u=rnd()*1.7-.85,x=150+u*w,yy=y-3-rnd()*(1-Math.abs(u))*h/n;p+=line(`M${x} ${yy}l${u*9-3} 6m3 -6l${u*9+3} 5`,1,pal[3+j%2])}
+    if(i==10){if(sp.fr=='toy'){deco+=line(`M${150-w*.8} ${y-6}Q150 ${y+8} ${150+w*.8} ${y-16}`,1.5,'#f5d76e');[-.65,0,.65].forEach((x,j)=>deco+=fruit(150+x*w,y,'ball',['#d8343f','#f2b63c','#3f8fd8'][(t+j)%3]))}
+      else for(const x of [-.55,.5])deco+=fruit(150+x*w,y,'cone',sp.fc)}
+  }
+  if(i==10&&sp.fr=='toy')deco+=`<path transform="translate(150 ${258-h-16})" d="M0 -12L3.5 -4L12 -3.5L5.5 2L7.5 11L0 6L-7.5 11L-5.5 2L-12 -3.5L-3.5 -4Z" fill="#ffd23f"/>`;
+  return p+deco;
+}
+function column(i,k){
+  const h=205*k;let p=line('M150 258v-25',11*k,sp.bark);
+  for(let n=0;n<520*k;n++){const t=rnd(),w=30*k*Math.sin(Math.PI*(t*.85+.1)),x=150+(rnd()*2-1)*w;p+=leaf(x,245-t*h,-90+(rnd()-.5)*40,.45*k+.2,pal[x<145?3+n%2:n%3],'l')}
+  if(i==10)for(let n=0;n<16;n++)p+=circ(135+rnd()*30,225-rnd()*h*.8,3.5,sp.fc);
+  return p;
+}
+function palm(i,k){
+  const tx=166,ty=258-165*k;let p='';
+  for(let t=0;t<14;t++){const a=t/14,b=(t+1)/14,q=u=>[150+(tx-150)*u*u,258+(ty-258)*u];const [x,y]=q(a),[x2,y2]=q(b);p+=wood(x,y,x2,y2,(17-7*a)*k,(14-7*a)*k)}
+  [-175,-145,-115,-80,-50,-15,15,165].forEach((deg,n)=>{const a=deg*Math.PI/180,L=88*k,ex=tx+Math.cos(a)*L,ey=ty+Math.sin(a)*L+38*k,cx=tx+Math.cos(a)*L*.6,cy=ty+Math.sin(a)*L*.8-18*k,c=pal[n%5];
+    p+=line(`M${tx} ${ty}Q${cx} ${cy} ${ex} ${ey}`,2.5,c);
+    for(let u=.15;u<1;u+=.08){const x=(1-u)*(1-u)*tx+2*u*(1-u)*cx+u*u*ex,y=(1-u)*(1-u)*ty+2*u*(1-u)*cy+u*u*ey;p+=line(`M${x} ${y}l${-9*k} ${16*k*(1-u/2)}M${x} ${y}l${10*k} ${15*k*(1-u/2)}`,2.2,c)}});
+  if(i==10)for(const [x,y] of [[-9,9],[7,11],[-1,17]])p+=sp.fr=='nut'?circ(tx+x,ty+y,8,sp.fc)+circ(tx+x-3,ty+y-3,2,tint(sp.fc,.4)):fruit(tx+x,ty+y,'bunch',sp.fc);
+  return p;
+}
+function seedArt(k){
+  const [,,,,,,,,t,c]=S[k],hi=oval(-4,-4,2.5,4,tint(c,.55),25),d=tint(c,-.35);
+  if(t=='drop')return shape('M0 -17C8 -11 13 -2 11 7C9 14 4 16 0 16C-4 16 -9 14 -11 7C-13 -2 -8 -11 0 -17Z',c)+line('M0 -15Q-6 0 -3 14',1,d)+hi;
+  if(t=='wing')return shape('M-8 8C0 -16 20 -18 24 -8C18 4 4 12 -8 8Z',tint(c,.3))+line('M-6 6Q8 -10 22 -9M2 -2L13 -1',.8,d)+oval(-9,8,8,6,c,-25);
+  if(t=='acorn')return oval(0,4,10,14,c)+shape('M-13 -3Q0 -22 13 -3Z',d)+line('M0 -13v-6',3,d)+hi;
+  if(t=='nut')return oval(0,0,15,13,c)+oval(2,8,9,5,tint(c,.45))+hi;
+  if(t=='bean')return oval(0,0,9,16,c,35)+line('M7 -9Q0 0 -7 9',1,tint(c,.3))+hi;
+  return circ(0,0,t=='ball'?10:13,c)+line('M0 -12Q6 0 0 12',1.5,d)+hi;
+}
+function stem(i){
+  const n=Object.keys(S).indexOf(s.k),big=i==3,H=(big?66:24)+n*(big?23:7)%(big?40:15),bend=n*29%45-22,W=(big?3:2.5)+n%5*.8;
+  const col=tint(['#7fa83c','#5d8a34','#9a5a3a','#8a9a5a','#a04a48','#6f7a40'][n%6],(n%7-3)*.05),top=258-H,tx=150+bend*.4;
+  const at=t=>{const u=1-t;return [u*u*u*150+3*u*u*t*(150-bend)+3*u*t*t*(150+bend)+t*t*t*tx,258-H*t]};
+  let p=line(`M150 258C${150-bend} ${258-H/3} ${150+bend} ${258-H*2/3} ${tx} ${top}`,W,col);
+  const L=(x,y,a,k)=>leaf(x,y,a,k*(.8+n%4*.13),pal[1+(n+(a|0))%3&3],sp.leaf);
+  if(sp.form=='p'){for(let j=0;j<(big?9:4);j++){const d=(j%2?1:-1)*(12+j*7+n%3*6),h=H*(1.2-j*.07);p+=line(`M150 258Q${150+d*.3} ${258-h} ${150+d*1.6} ${258-h*.75}`,3+n%2*2,pal[j%5])}return p}
+  if(sp.form=='c'||sp.form=='y'){const step=6+n%4*2;for(let y=top;y<250;y+=step){const r=(sp.form=='y'?8:12)+(y-top)*(n%3*.08+.12);for(const d of [-1,1])p+=line(`M${tx} ${y}q${d*r/2} ${n%2*4} ${d*r} ${sp.form=='y'?-r:3+n%5}M${tx} ${y}l${d*r*.6} ${-4-n%4}`,1.4+n%3*.4,pal[(y+d+n)%5|0])}return p+line(`M${tx} ${top}v-9`,2,pal[3])}
+  const mode=n%4,count=big?3+n%4:1;
+  for(let j=1;j<=count;j++){const [x,y]=at(j/(count+1)),d=j%2?1:-1,a=-20-n%5*9;
+    if(mode==0)p+=L(x,y,d>0?a:180-a,1);
+    else if(mode==1)p+=L(x,y,a,.9)+L(x,y,180-a,.9);
+    else if(mode==2){const ex=x+d*(14+n%6*2),ey=y-8-n%3*5;p+=line(`M${x} ${y}Q${x+d*9} ${y} ${ex} ${ey}`,W*.45,col)+L(ex,ey,d>0?a:180-a,.75)+L(ex,ey,-90+d*20,.6)}
+    else p+=L(x,y,d>0?15:165,1.15);
+    if(['hawthorn','buckthorn','pomegranate','lemon','acacia'].includes(s.k))p+=line(`M${x} ${y+6}l${-d*8} -3`,1.5,'#6a4a2a');
+    if(s.k=='birch'||s.k=='aspen')p+=line(`M${x-2} ${y+5}h5`,1.5,'#f0eee4');
+  }
+  const crownN=2+n%3;
+  for(let j=0;j<crownN;j++)p+=L(tx,top,-160+j*140/(crownN-1),big?.75:.9);
+  return p;
+}
+function draw(i){
+  seed=7;const r=S[s.k];
+  sp={k:s.k,form:r[1],leaf:r[2],fl:r[4],fr:r[5],fc:r[6],bark:r[7],p:r[11]||[1,1,1]};
+  let lc=r[3];
+  if(s.k=='maple'&&i>=9)lc=i==9?'#e8a020':'#c0341c';
+  if(s.k=='ginkgo'&&i==10)lc='#e8c22c';
+  pal=greensOf(lc);
+  const G=greensOf('#549a3c');
+  let p='<ellipse cx="150" cy="265" rx="135" ry="26" fill="#3f7a35" opacity=".35"/>'+oval(150,262,122,21,'#5d3d28')+oval(150,258,105,13,'#70492f');
+  for(let n=0;n<130;n++){const a=rnd()*6.28,q=Math.sqrt(rnd());p+=circ(150+Math.cos(a)*q*115,262+Math.sin(a)*q*19,.7+rnd()*2,['#3b2316','#7d5438','#a47c5c'][n%3])}
+  for(let n=0;n<70;n++){const a=rnd()*6.28,q=.8+rnd()*.14,x=150+Math.cos(a)*q*132,y=265+Math.sin(a)*q*25;if(y>262||Math.abs(x-150)>45)p+=line(`M${x} ${y}q${rnd()*6-3} -7 ${rnd()*10-5} -13`,1.3,G[n%5])}
+  p+='<defs><radialGradient id="gloss" cx=".35" cy=".3" r=".75"><stop stop-color="#fff" stop-opacity=".45"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient><radialGradient id="shade"><stop stop-color="#000" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>';
+  if(i>3)p+=oval(168,262,30+i*8,6+i,'url(#shade)');
+  for(let n=0;n<45;n++){const x=60+rnd()*180,y=254+rnd()*16;p+=oval(x,y,1.5+rnd()*3,1+rnd()*1.5,['#8b7a68','#5a3a26','#a58a6c','#9a6a2a'][n%4],rnd()*180)}
+  if(i==1)p+=line('M160 250C172 258 166 268 172 276',2.5,'#f1e6c8')+line('M142 244C132 236 136 224 147 229',3.5,'#c9dc8a');
+  if(i<2)p+=oval(152,257,22,6,'#2a180d')+`<g transform="translate(150 246)">${seedArt(s.k)}</g>`;
+  else if(i<4)p+=stem(i);
+  else{
+    const k=[.3,.45,.65,.85,.93,1,1][i-4];
+    if(sp.form=='c')p+=conifer(i,k);
+    else if(sp.form=='y')p+=column(i,k);
+    else if(sp.form=='p')p+=palm(i,k);
+    else{
+      p+=i<6?crown(i,2,i==4?28:42,i==4?6:9,9,.65):i==6?crown(i,3,42,13,5,.6):crown(i,4,i==7?45:48,i==7?19:22,4,.52);
+      if(i>=8)tips.forEach(([x,y],n)=>{
+        if(i==8&&sp.fl)p+=circ(x+rnd()*16-8,y+rnd()*14-7,3.2,tint(sp.fl,-.2))+circ(x+rnd()*16-8,y+rnd()*14-7,2.5,sp.fl);
+        if(i==9&&sp.fl)for(let q=0;q<3;q++)p+=flower(x+rnd()*26-13,y+rnd()*22-11,(s.k=='magnolia'?1.1:.55)+q*.12,tint(sp.fl,[-.18,0,.45][q]));
+        if(i==10&&n%3==0)p+=fruit(x+rnd()*10-5,y+8+rnd()*6,sp.fr,sp.fc);
+      });
+    }
+  }
+  $('plant').innerHTML=p;
+}
+function title(i){
+  const r=S[s.k];
+  if(i==10)return r[0]+': '+r[10];
+  if(i==9)return r[0]+': '+(r[4]?'цветение':'расцвет сил');
+  return (i<2?stages[i][0]:r[0]+': '+stages[i][0].toLowerCase());
+}
+function tick(){
+  const now=Date.now(),dt=Math.max(0,(now-s.t)/1000);
+  const rate=0.3+lv()*0.03,wet=Math.min(dt,s.w/rate);s.l=s.l||0;s.r=s.r||0;
+  s.g+=wet+Math.min(wet,s.f)+(s.l>0?wet*.5:0)+Math.min(wet,s.r)*.3;s.r=Math.max(0,s.r-dt);
+  s.w=Math.max(0,s.w-dt*rate);s.f=Math.max(0,s.f-dt);s.t=now;
+  try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}
+  render();
+}
+function render(){
+  let i=stages.findLastIndex(a=>s.g>=a[1]);
+  if(i!==shown){shown=i;draw(i);$('name').textContent=title(i)}
+  const next=stages[i+1];
+  const pct=next?(s.g-stages[i][1])/(next[1]-stages[i][1])*100:100;
+  $('gb').style.width=pct+'%';$('gt').textContent=Math.floor(pct)+'%';
+  $('wb').style.width=s.w+'%';$('wt').textContent=Math.round(s.w)+'%';
+  $('fb').style.width=s.f/60*100+'%';$('ft').textContent=s.f>0?Math.ceil(s.f/60*100)+'%':'0%';
+  const n=lv();
+  $('water').disabled=s.w>90;$('feed').disabled=s.f>51;
+  $('water').textContent=(n<3?'Капнуть ':n<7?'Полить ':'Ведро ')+LITERS[n];$('feed').textContent='Удобрить '+GRAMS[n];
+  $('light').textContent=s.l>0?'🔦 Выключить':'🔦 Фонарик';
+  for(const [id,v] of [['l',s.l>0?1:0],['r',(s.r||0)/30]]){$(id+'b').style.width=v*100+'%';$(id+'t').textContent=Math.ceil(v*100)+'%'}
+  $('soil').innerHTML=s.r>0?[62,78,94,196,212,228].map(x=>`<path d="M${x} 254q7 7 2 17" stroke="#2e1a0e" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="${x+8}" cy="262" r="3" fill="#8f6444"/>`).join(''):'';
+  $('rake').disabled=s.r>0;$('rake').textContent='⛏️ Рыхлить';
+  $('lamp').innerHTML=s.l>0?FLASH:'';
+  $('msg').textContent=!next?'Вы вырастили дерево!':s.w<=0?(i?'Земля сухая, рост остановился. Полейте.':'Полейте семечко, чтобы оно проросло.'):'Растёт ×'+(1+(s.f>0?1:0)+(s.l>0?.5:0)+(s.r>0?.3:0)).toFixed(1);
+}
+let timer;
+function lv(){return stages.findLastIndex(a=>s.g>=a[1])}
+const LITERS=['0,05 л','0,1 л','0,2 л','0,5 л','1 л','2 л','3 л','10 л','12 л','15 л','20 л'],GRAMS=['1 г','2 г','5 г','10 г','20 г','40 г','80 г','150 г','250 г','350 г','500 г'];
+const FLASH=`<defs><linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2b3036"/><stop offset=".25" stop-color="#aab4be"/><stop offset=".45" stop-color="#5a646e"/><stop offset="1" stop-color="#1c2025"/></linearGradient><linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="24" x2="220" y1="0" y2="0"><stop stop-color="#fff6b0" stop-opacity=".85"/><stop offset="1" stop-color="#ffe36b" stop-opacity=".08"/></linearGradient></defs><g transform="translate(45 50) rotate(61.6)"><path d="M24 -16L215 -66Q232 0 215 66L24 16Z" fill="url(#beam)"/><path d="M24 -7L210 -28V28L24 7Z" fill="url(#beam)" opacity=".5"/><rect x="-46" y="-10" width="48" height="20" rx="4" fill="url(#metal)"/><rect x="-49" y="-11" width="8" height="22" rx="3" fill="#22262b"/><path d="M-34 -10V10M-29 -10V10M-24 -10V10M-19 -10V10" stroke="#15181c" stroke-width="2" opacity=".7"/><path d="M-1 -10L12 -18H23V18H12L-1 10Z" fill="url(#metal)"/><rect x="19" y="-19" width="6" height="38" rx="2" fill="url(#metal)"/><ellipse cx="25" cy="0" rx="4.5" ry="16" fill="#fffbe0" stroke="#8b949d" stroke-width="1.5"/><ellipse cx="26" cy="-4" rx="1.5" ry="6" fill="#fff"/><rect x="-14" y="-13" width="10" height="4" rx="2" fill="#e5483b"/></g>`;
+function hoe(){
+  let p='<g class="hoe"><defs><linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#eef3f6"/><stop offset=".45" stop-color="#8d9aa5"/><stop offset="1" stop-color="#3d474f"/></linearGradient></defs><path d="M270 152L207 247" stroke="#6b431f" stroke-width="10" stroke-linecap="round"/><path d="M269 151L206 246" stroke="#c08a4c" stroke-width="6" stroke-linecap="round"/><path d="M265 154L240 191M232 206L215 231" stroke="#8a5a2b" stroke-width="1" fill="none"/><path d="M270 152L255 175" stroke="#5a3718" stroke-width="12" stroke-linecap="round"/><path d="M212 240L199 259" stroke="#48525a" stroke-width="14" stroke-linecap="round"/><path d="M196 252L209 261Q214 270 216 276Q199 280 181 268Q190 262 196 252Z" fill="url(#steel)" stroke="#333c43" stroke-width="1.5" stroke-linejoin="round"/><path d="M182 268Q199 278 215 275" stroke="#fff" stroke-width="2" fill="none"/><circle cx="206" cy="249" r="2.5" fill="#dce4e9"/></g>';
+  for(let n=0;n<14;n++)p+=`<circle class="clod" cx="196" cy="262" r="${2+n%3}" fill="${n%2?'#4a2c19':'#8f6444'}" style="--x:${n*7-48}px;--y:${-15-n*11%28}px;animation-delay:${.35+n%3*.05}s"/>`;
+  $('fx').innerHTML=p;clearTimeout(timer);timer=setTimeout(()=>$('fx').innerHTML='',2800);
+}
+(()=>{
+  let h='<defs><linearGradient id="winter" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3f63ad"/><stop offset="1" stop-color="#d6e8fa"/></linearGradient></defs><rect width="300" height="300" rx="22" fill="url(#winter)"/>';
+  for(let n=0;n<28;n++)h+=`<circle cx="${n*97%290+5}" cy="${n*53%140+10}" r="${n%3?1:1.7}" fill="#fff" opacity=".8"/>`;
+  [[18,1],[52,.7],[248,.75],[282,1.05]].forEach(([x,k])=>h+=`<path transform="translate(${x} 250) scale(${k})" d="M0 -90L18 -55H9L27 -22H15L34 12H-34L-15 -22H-27L-9 -55H-18Z" fill="#3d6f73" opacity=".65"/>`);
+  h+='<path d="M0 8Q50 40 100 10Q150 40 200 10Q250 40 300 8" stroke="#1f6b3a" stroke-width="7" fill="none"/>';
+  for(let n=0;n<15;n++){const x=10+n*20,t=(x%100)/100;h+=`<circle cx="${x}" cy="${10+120*t*(1-t)}" r="3" fill="${['#ffd23f','#ff5a5f','#7fd4ff'][n%3]}"/>`}
+  [[24,62,'#d8343f'],[58,98,'#f2b63c'],[30,142,'#8e5bd0'],[276,70,'#2f86c9'],[244,104,'#d8343f'],[272,148,'#2f9e6a']].forEach(([x,y,c])=>h+=`<path d="M${x} 12V${y-14}" stroke="#e8d9a8" stroke-width="1"/><rect x="${x-4}" y="${y-15}" width="8" height="6" rx="1" fill="#e8c24a"/><circle cx="${x}" cy="${y}" r="11" fill="${c}"/><path d="M${x-10} ${y+2}q10 6 20 0" stroke="#fff" stroke-width="2" fill="none" opacity=".7"/><ellipse cx="${x-4}" cy="${y-4}" rx="2.5" ry="4" fill="#fff" opacity=".7"/>`);
+  $('bg').innerHTML=h;
+})();
+const bucket='<g class="tool"><g transform="rotate(-55 205 85)"><path d="M182 62Q205 25 228 62" stroke="#555" stroke-width="3" fill="none"/><path d="M178 62H232L224 112H186Z" fill="#8fa3ad"/><path d="M182 80H228M184 98H226" stroke="#dce7ec" stroke-width="2"/><ellipse cx="205" cy="62" rx="27" ry="7" fill="#3fa0e8" stroke="#5d717b" stroke-width="3"/></g></g>';
+function fx(tool,x,color,r){
+  let p=tool;
+  for(let n=0;n<4+lv()*3;n++){const sx=x+Math.random()*6-3,sy=x<130?88:96,tx=125+Math.random()*50;
+    p+=`<circle class="fall" cx="${sx}" cy="${sy}" r="${r}" fill="${color}" style="--x:${tx-sx}px;--y:${254-sy}px;animation-delay:${.3+n%18*.06}s"/>`}
+  $('fx').innerHTML=p;clearTimeout(timer);timer=setTimeout(()=>$('fx').innerHTML='',2800);
+}
+const can='<g class="tool"><g transform="rotate(-25 225 78)"><defs><linearGradient id="tin" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#e4edf1"/><stop offset=".3" stop-color="#a9bac3"/><stop offset=".7" stop-color="#748993"/><stop offset="1" stop-color="#4b5d66"/></linearGradient></defs><path d="M214 57C218 25 252 28 248 57M250 62C282 66 278 98 250 94" stroke="#5d717b" stroke-width="6" fill="none"/><path d="M203 85L170 66L173 74L203 98Z" fill="url(#tin)"/><path d="M200 56H252L250 100Q226 108 202 100Z" fill="url(#tin)"/><ellipse cx="226" cy="56" rx="26" ry="6" fill="#4b5d66" stroke="#dce7ec" stroke-width="2"/><path d="M201 68Q226 75 251 68M202 90Q226 97 250 90" stroke="#e4edf1" stroke-width="1.5" fill="none"/><path d="M165 58L178 66L171 79L160 75Z" fill="url(#tin)"/><ellipse cx="163" cy="66" rx="4" ry="10" fill="#8fa3ad" stroke="#4b5d66" transform="rotate(17 163 66)"/></g></g>';
+const bag='<g class="tool"><g transform="rotate(115 70 72)"><path d="M56 40Q62 45 70 42Q78 45 85 40L84 50Q100 70 96 101Q84 108 70 104Q55 109 43 100Q40 70 56 50Z" fill="#b98d52"/><path d="M58 52Q50 75 52 100M82 52Q92 74 87 102M64 46L60 62M77 46L81 61" stroke="#80592d" stroke-width="1.5" fill="none"/><path d="M55 50Q70 55 85 50" stroke="#5c3d1c" stroke-width="4" fill="none"/><rect x="55" y="64" width="30" height="27" rx="3" fill="#f3e8cf"/><path d="M70 87V73M70 79Q60 78 60 70Q70 70 70 79Q71 68 81 68Q80 79 70 79" fill="#4c9a45" stroke="#3b7a36" stroke-width="1.5"/></g></g>';
+$('water').onclick=()=>{tick();const n=lv();s.w=Math.min(100,s.w+Math.round(70-n*4.5));tick();fx(n<7?can:bucket,170,'#3fa0e8',n<3?2.5:n<7?3.5:4.5)};
+$('feed').onclick=()=>{tick();const n=lv();s.f=Math.min(60,s.f+60-n*3.6);tick();fx(bag,100,'#8a6a2f',2.6)};
+$('light').onclick=()=>{tick();s.l=s.l>0?0:1;tick()};
+$('rake').onclick=()=>{tick();s.r=30;tick();hoe()};
+$('reset').onclick=()=>{
+  if(!sure){sure=true;$('reset').textContent='Нажмите ещё раз, чтобы начать с семечка';setTimeout(()=>{sure=false;$('reset').textContent='Посадить заново'},3000);return}
+  sure=false;$('reset').textContent='Посадить заново';$('fx').innerHTML='';s=fresh(s.k);shown=-1;tick();
+};
+function tab(x){$('seeds').hidden=!x;$('garden').hidden=x;$('ts').setAttribute('aria-pressed',x);$('tg').setAttribute('aria-pressed',!x)}
+$('tg').onclick=()=>tab(false);$('ts').onclick=()=>{list();tab(true)};
+function list(){
+  $('seeds').innerHTML=`<p>Коллекция: ${Object.keys(S).length} семени. Новое заменит растущее дерево.</p>`;
+  for(const [k,r] of Object.entries(S)){
+    const b=document.createElement('button');b.className='seed';
+    const info=(r[4]?'Цветёт. ':'')+'Урожай: '+r[10];
+    b.innerHTML=`<svg viewBox="-26 -26 52 52">${seedArt(k)}</svg><span>${r[0]}<small>${info}</small></span>`;
+    let ok=false;
+    b.onclick=()=>{tick();if(!ok&&s.g>0){ok=true;b.querySelector('small').textContent='Нажмите ещё раз, чтобы посадить';return}
+      s=fresh(k);shown=-1;$('fx').innerHTML='';tick();tab(false)};
+    $('seeds').append(b);
+  }
+}
+tick();setInterval(tick,500);
+</script>
+<div id="snow" aria-hidden="true"></div>
+<script>
+for(let n=0;n<70;n++){const f=document.createElement('i'),d=3+Math.random()*6,t=6+Math.random()*9;
+  f.style.cssText=`left:${Math.random()*100}%;width:${d}px;height:${d}px;animation-duration:${t}s;animation-delay:${-Math.random()*t}s;opacity:${.5+Math.random()*.5}`;
+  document.getElementById('snow').append(f)}
+</script>
+</body>
+</html>
